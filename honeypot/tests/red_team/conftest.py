@@ -154,7 +154,8 @@ def honeypot(honeypot_target, request):
 @pytest.fixture(scope="session")
 def clean_pi(clean_pi_target):
     if clean_pi_target is None:
-        return None   # allow tests to proceed; assertions skip gracefully
+        yield None  # No live oracle. Use cached results when available.
+        return
     r = SSHRunner(clean_pi_target)
     yield r
     r.close()

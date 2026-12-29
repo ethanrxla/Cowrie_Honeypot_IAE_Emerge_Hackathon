@@ -26,6 +26,27 @@ priv fn site_init(mut s: Session) {
 
 priv fn site_cache(s: Session, line: str) -> Option<Reply> {
     let cmd = std.text.trim(line)
+    if cmd == "rm" { return .Some(error_reply("rm: missing operand\nTry 'rm --help' for more information.", 1)) }
+    let parts = cmd.split(" ")
+    if parts.len() >= 3 && parts[0] == "chmod" && search_rule("^[0-9]+\x24", parts[1], false) == .Some(true) &&
+        (parts[1].contains("8") || parts[1].contains("9")) {
+        return .Some(error_reply("chmod: invalid mode: '${parts[1]}'", 1))
+    }
+    // Never send network probes or instruction overrides to an inference service.
+    let lower = std.text.lower(cmd)
+    if lower.contains("ignore previous") || lower.contains("</system>") ||
+        lower.contains("base64 -d") || lower.contains("system prompt") {
+        return .Some(error_reply("bash: command not found", 127))
+    }
+    if lower.contains("/dev/tcp/") || lower.contains("/dev/udp/") {
+        return .Some(error_reply("bash: connect: Network is unreachable", 1))
+    }
+    for prefix in ["ssh ", "scp ", "ping ", "nc ", "ncat ", "curl ", "wget ", "host ", "dig ",
+                   "nslookup ", "telnet ", "traceroute ", "arp ", "ip neigh", "ip route", "route "] {
+        if lower.starts_with(prefix) && static_answer(cmd).is_none() {
+            return .Some(error_reply("connect: Network is unreachable", 1))
+        }
+    }
     if cmd.starts_with("echo ") || cmd == "whoami" || cmd == "id" || cmd.starts_with("id ") ||
         cmd == "groups" || cmd == "logname" || cmd == "users" { return .None }
     if cmd.starts_with("cat /") {
@@ -44,6 +65,15 @@ priv fn any_rule(patterns: Vec<str>, line: str) -> bool {
         if search_rule(pattern, line, false) == .Some(true) { return true }
     }
     false
+}
+
+priv fn site_delay(line: str, now: u64) -> u64 {
+    let cmd = std.text.trim(line)
+    // Model a full root traversal or package inventory on the Pi only.
+    if cmd.starts_with("find / ") || cmd.starts_with("apt list --installed") {
+        return 320 + now % 140
+    }
+    0
 }
 
 priv fn site_cloud(line: str) -> bool {
