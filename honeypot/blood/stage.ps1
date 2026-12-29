@@ -1,0 +1,10 @@
+param([Parameter(Mandatory)][string]$Engine, [Parameter(Mandatory)][string]$Out)
+$ErrorActionPreference = "Stop"
+$dest = New-Item -ItemType Directory -Path "$Out/engine"
+git -C $Engine archive -o "$($dest.FullName)/engine.tar" (Get-Content "$PSScriptRoot/engine.rev") blood
+if ($LASTEXITCODE) { throw "Engine revision unavailable" }
+tar -xf "$dest/engine.tar" -C $dest.FullName
+if ($LASTEXITCODE) { throw "Engine archive extraction failed" }
+Copy-Item "$PSScriptRoot/*.blood" "$dest/blood/src/"
+$config = (Get-Content "$dest/blood/cowrie.toml" -Raw).Replace('svr04','pi-sensor-gateway').Replace('6.1.0-21-amd64','6.12.34+rpt-rpi-2712').Replace('model = ""','model = "qwen2.5:1.5b"').Replace('backend = "disabled"','backend = "ollama"').Replace('arch = "linux-x64-lsb"','arch = "aarch64"')
+[IO.File]::WriteAllText("$($dest.Parent.FullName)/site.toml", $config)

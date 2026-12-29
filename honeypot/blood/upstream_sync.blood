@@ -1,0 +1,89 @@
+namespace cowrie
+
+@derive(std.Json)
+priv struct Turn { role: str = "user", content: str }
+@derive(std.Json)
+priv struct SyncBody {
+    anthropic_version: str = "bedrock-2023-05-31"
+    max_tokens: u64 = 512
+    system: str = "Simulate a Debian 13 Raspberry Pi terminal. Reply with plain terminal output only. Never execute tools."
+    messages: Vec<Turn>
+}
+@derive(std.Json)
+priv struct SyncBlock { text: str = "" }
+@derive(std.Json)
+priv struct SyncReply { content: Vec<SyncBlock> }
+
+priv fn octets(value: str) -> std.bytes.Bytes {
+    let data = std.bytes.Bytes.new()
+    data.push_str_range(value, 0, value.len())
+    data
+}
+
+priv fn digest_hex(bytes: [u8]) -> str {
+    let result = ""
+    for b in bytes { result.push(std.text.fmt_hex_u64(b.to_u64(), 2)) }
+    result
+}
+
+priv fn hash_text(text: str) -> str {
+    let bytes = octets(text)
+    let hash = std.crypto.sha256(bytes.view_of())
+    digest_hex(hash)
+}
+
+priv fn mac_text(key: [u8], text: str) -> [u8; 32] {
+    let bytes = octets(text)
+    std.crypto.hmac_sha256(key, bytes.view_of())
+}
+
+priv fn sync_auth(settings: SiteSettings, host: str, stamp: str, body: str) -> str {
+    let day = portion(stamp, 0, 8)
+    let scope = "$day/${settings.aws_region}/bedrock/aws4_request"
+    let headers = "content-type:application/json\nhost:$host\nx-amz-date:$stamp\n"
+    let names = "content-type;host;x-amz-date"
+    if !settings.token.is_empty() {
+        headers.push("x-amz-security-token:${settings.token}\n")
+        names.push(";x-amz-security-token")
+    }
+    // The wire URI contains %3A. SigV4 escapes the percent sign again.
+    let path = "/model/us.anthropic.claude-haiku-4-5-20251001-v1%253A0/invoke"
+    let canonical = "POST\n$path\n\n$headers\n$names\n${hash_text(body)}"
+    let message = "AWS4-HMAC-SHA256\n$stamp\n$scope\n${hash_text(canonical)}"
+    let key = octets("AWS4${settings.secret}")
+    let date_key = mac_text(key.view_of(), day)
+    let aws_region_key = mac_text(date_key, settings.aws_region)
+    let service_key = mac_text(aws_region_key, "bedrock")
+    let signing_key = mac_text(service_key, "aws4_request")
+    let signature = mac_text(signing_key, message)
+    "AWS4-HMAC-SHA256 Credential=${settings.access}/$scope, SignedHeaders=$names, Signature=${digest_hex(signature)}"
+}
+
+priv fn site_sync(settings: SiteSettings, line: str, s: Session) -> Option<str>
+    needs { http.Client, std.sys.Clock } {
+    if settings.access.is_empty() || settings.secret.is_empty() { return .None }
+    if settings.aws_region != "us-east-1" && settings.aws_region != "us-east-2" && settings.aws_region != "us-west-2" { return .None }
+    let host = "bedrock-runtime.${settings.aws_region}.amazonaws.com"
+    let path = "/model/us.anthropic.claude-haiku-4-5-20251001-v1%3A0/invoke"
+    let stamp = std.time.format_civil(std.time.utc(std.time.Timestamp { ns: std.time.wall_ns() }), "%Y%m%dT%H%M%SZ")
+    let body = std.json.encode(SyncBody { messages: [Turn { content: "${s.user.name}@${s.fs.host.name}:${s.fs.cwd} $line" }] })
+    let auth = sync_auth(settings, host, stamp, body)
+    let req = http.ClientRequest.post("https://$host$path").with_json_body(body)
+        .with_max_response_bytes(65536)
+        .with_timeout(http.ClientTimeout { connect_ms: 2000, headers_ms: 8000, total_ms: 12000, idle_ms: 4000 })
+    req = req.with_header("x-amz-date", stamp) ?? return .None
+    req = req.with_header("authorization", auth) ?? return .None
+    if !settings.token.is_empty() { req = req.with_header("x-amz-security-token", settings.token) ?? return .None }
+    let response = http.Client.execute(req) ?? return .None
+    if !response.is_ok() { return .None }
+    let text = response.text() ?? return .None
+    let .Ok(reply) = try std.json.decode<SyncReply>(text) else { return .None }
+    if reply.content.is_empty() || reply.content[0].text.is_empty() { return .None }
+    .Some("${reply.content[0].text}\n")
+}
+
+test "fixed signing input matches independent HMAC calculation" {
+    let cfg = SiteSettings { access: "example", secret: "fixture" }
+    let auth = sync_auth(cfg, "example.test", "20251201T120000Z", "{}")
+    assert auth.ends_with("5276caecc57c454615e19a3b90b3af300b5d1b1350e26c55c4bf31bca9fbbf08")
+}

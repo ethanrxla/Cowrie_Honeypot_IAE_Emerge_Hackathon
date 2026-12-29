@@ -1,0 +1,93 @@
+namespace cowrie
+
+priv struct SiteSettings {
+    metrics: str = "metrics.jsonl"
+    aws_region: str = "us-east-1"
+    access: str = ""
+    secret: str = ""
+    token: str = ""
+}
+
+priv fn site_settings() -> SiteSettings needs { std.sys.Env } {
+    let settings = SiteSettings { metrics: std.sys.Env.var("SVCD_METRICS") ?? "metrics.jsonl" }
+    if std.sys.Env.var("SVCD_ENABLE_CLOUD") == .Some("1") {
+        settings.aws_region = std.sys.Env.var("AWS_REGION") ?? "us-east-1"
+        settings.access = std.sys.Env.var("AWS_ACCESS_KEY_ID") ?? ""
+        settings.secret = std.sys.Env.var("AWS_SECRET_ACCESS_KEY") ?? ""
+        settings.token = std.sys.Env.var("AWS_SESSION_TOKEN") ?? ""
+    }
+    settings
+}
+
+priv fn site_init(mut s: Session) {
+    s.fs.host = HostProfile { name: "pi-sensor-gateway", machine: "aarch64",
+        release: "6.12.34+rpt-rpi-2712", build: "#1 SMP PREEMPT Debian 1:6.12.34-1+rpt1 (2025-06-15)" }
+}
+
+priv fn site_cache(s: Session, line: str) -> Option<Reply> {
+    let cmd = std.text.trim(line)
+    if cmd.starts_with("echo ") || cmd == "whoami" || cmd == "id" || cmd.starts_with("id ") ||
+        cmd == "groups" || cmd == "logname" || cmd == "users" { return .None }
+    if cmd.starts_with("cat /") {
+        let path = portion(cmd, 4, cmd.len())
+        if vfs_index(s.fs, path) < s.fs.files.len() { return .None }
+    }
+    let value = static_answer(cmd) ?? return .None
+    let text = value.clone()
+    if !text.is_empty() && !text.ends_with("\n") { text.push("\n") }
+    let status: u8 = if cmd == "false" { 1 } else if text.contains("command not found") { 127 } else if text.contains("No such file or directory") { 1 } else { 0 }
+    .Some(Reply { text, status })
+}
+
+priv fn any_rule(patterns: Vec<str>, line: str) -> bool {
+    for pattern in patterns {
+        if search_rule(pattern, line, false) == .Some(true) { return true }
+    }
+    false
+}
+
+priv fn site_cloud(line: str) -> bool {
+    let cmd = std.text.trim(line)
+    if cmd.is_empty() || cmd.len() > 512 { return false }
+    let lower = std.text.lower(cmd)
+    if any_rule(["^whoami\\b", "^hostname\\b", "^id\\b", "^pwd\\b", "^date\\b", "^uptime\\b", "^true\\b", "^false\\b", "^echo\\s", "^true\\s?\x24", "^:\\s?\x24"], lower) { return false }
+    if any_rule(["/dev/tcp/", "bash\\s+-i\\s+>", "nc\\s+-[le]", "python\\s+-c\\s+.*socket", "perl\\s+-e\\s+.*socket", "base64\\s+-d\\s*\\|", "xxd\\s+-r\\s*\\|", "\\\x24\\(curl", "wget.*-O-\\s*\\|"], cmd) { return true }
+    any_rule(["^find\\s+/", "^find\\s+\\.\\s", "^locate\\s+", "^updatedb", "^apt(-get)?\\s+update", "^apt(-get)?\\s+upgrade", "^apt(-get)?\\s+install", "^pip\\s+install", "^pip3\\s+install", "^npm\\s+install", "^git\\s+clone", "^wget\\s+http", "^curl.*http", "^nmap\\s+", "^ping\\s+-[^c]", "^tcpdump\\s+", "^rsync\\s+"], lower) && any_rule(["^find\\s.*passwd", "^find\\s.*shadow", "^find\\s.*config", "^find\\s.*\\.ssh", "^grep\\s+-r", "^grep\\s+-R", "^awk\\s+", "^sed\\s+.*/"], lower)
+}
+
+@derive(std.Json)
+priv struct Sample {
+    session: str
+    tier: str
+    level: str
+    cmd: str
+    latency_ms: u64
+    ts: i64
+    timestamp: str
+    status: u8
+}
+
+priv fn site_metric(settings: SiteSettings, session: str, line: str, tier: str, elapsed: u64, status: u8)
+    needs { std.sys.Fs, std.sys.Clock } {
+    if settings.metrics.is_empty() { return }
+    let group = match tier {
+        "LOCAL_CACHE" => "tier1_local",
+        "LOCAL_RUNTIME" | "EDGE_INFER" => "tier2_local",
+        "CLOUD_SYNC" => "tier3_cloud",
+        _ => "error",
+    }
+    let now = std.time.format_rfc3339(std.time.Timestamp { ns: std.time.wall_ns() })
+    let sample = Sample { session: session.clone(), tier: group, level: tier.clone(), cmd: printable(line),
+        latency_ms: elapsed / 1000000, ts: std.time.wall_ns() / 1000000000, timestamp: now, status }
+    let _ = append_event(settings.metrics, std.json.encode(sample))
+}
+
+test "site identity, cache and routing" {
+    let s = Session {}
+    site_init(mut s)
+    assert s.fs.host.name == "pi-sensor-gateway"
+    assert static_answer("arch") == .Some("aarch64")
+    assert site_cache(s, "pwd").is_none()
+    assert !site_cloud("echo hello")
+    assert site_cloud("find /etc -name config")
+}

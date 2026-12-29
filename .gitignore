@@ -34,3 +34,8 @@ BEADROCK.md
 *.pdf
 !presentation/Project-SCALPEL.pdf
 *.HEIC
+
+# Local Blood outputs
+metrics.jsonl
+metrics.jsonl.lock
+.blood-build/
