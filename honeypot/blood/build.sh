@@ -15,5 +15,5 @@ export CARGO_TARGET_DIR="$out/target"
 )
 (
     cd "$here/dashboard"
-    blood build -o "$out/monitor"
+    BLOOD_DB="$out/dashboard-db" blood build -o "$out/monitor"
 )
