@@ -2,7 +2,7 @@
 
 Use Blood 0.0.26, a Rust toolchain and a checkout of ethanrxla/blood_cowrie containing the revision in engine.rev (branch main, merge 75367d7b). Stage into a fresh output directory. Both scripts read the committed engine and keep the checkout unchanged.
 
-The merge references storage helpers that its Git archive omits because the engine ignores log/ directories. This overlay includes storage.blood from the matching Hermes WSL validation tree (blood/src/log/storage.blood). Both stage scripts copy it into the cowrie namespace alongside the Pi profile. Remove the overlay when updating to a pin that tracks that module. The builds check the generated Pi kernel before compiling because the engine applies site.toml after profile initialization.
+The builds check the generated Pi kernel before compiling because the engine applies site.toml after profile initialization.
 
     sh stage.sh /path/to/blood_cowrie /path/to/output
     ./stage.ps1 -Engine D:/path/to/blood_cowrie -Out D:/path/to/output
@@ -24,9 +24,9 @@ The dashboard uses a separate Blood database. For WSL builds with output on a Wi
     sh run.sh /path/to/output dashboard
     ./run.ps1 -Out D:/path/to/output -Mode dashboard
 
-The other modes are ssh and telnet. The dashboard prints a loopback URL with a dynamically assigned port. It reloads metrics on each request. Rotate the input file for long runs. Aggregate stats and the fifteen most recent commands are available at /api/stats and /api/recent. Rendered commands are inserted as text.
+The other modes are ssh and telnet. The dashboard prints a loopback URL with a dynamically assigned port. Set SVCD_PORT for a fixed one. It reloads metrics on each request. Rotate the input file for long runs. Aggregate stats and the fifteen most recent commands are available at /api/stats and /api/recent. Rendered commands are inserted as text.
 
-The Pi profile simulates the cost of full root searches and installed-package listings with a 320–459 ms delay. Host network probes receive local errors. The red-team harness uses an optional clean Pi. Without one, the fixture yields None and tests without a cached comparison skip.
+The Pi profile simulates the cost of full root searches and installed-package listings with a 320-459 ms delay. Host network probes receive local errors. The red-team harness uses an optional clean Pi. Without one, the fixture yields None and tests without a cached comparison skip.
 
 Run the black-box suite from this directory with Python 3.11+, pytest and Paramiko installed. The wrapper uses only a temporary loopback listener, a generated key, a synthetic account and a temporary metrics file. It disables cloud, Ollama and downloads, and checks isolation across exec channels before running pytest.
 

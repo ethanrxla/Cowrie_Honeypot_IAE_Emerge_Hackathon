@@ -22,6 +22,7 @@ Fixtures are session-scoped so one connection is reused across all tests.
 """
 from __future__ import annotations
 import os
+import socket
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -118,6 +119,8 @@ class SSHRunner:
             timeout=10, allow_agent=False, look_for_keys=False,
             banner_timeout=10,
         )
+        # OpenSSH sets this too. Without it paramiko waits 40 ms for delayed ACKs on Linux.
+        self.client.get_transport().sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 
     def run(self, cmd: str, timeout: float = 10.0) -> ProbeResult:
         t0 = time.perf_counter()
