@@ -35,6 +35,18 @@ The official 5-slide deck — [PDF](presentation/Project-SCALPEL.pdf) · [PPTX](
 
 ---
 
+## Blood version
+
+[`honeypot/blood/`](honeypot/blood/) is a rewrite of the honeypot in
+[Blood](https://github.com/anomalyco/blood). It replaces Python Cowrie with
+[**blood_cowrie**](https://github.com/ethanrxla/blood_cowrie), our Blood rewrite of Cowrie, and
+includes a Blood version of the live dashboard. It is newer than the presentation above, and the
+Python version stays here for comparison. It has not been run on a real Raspberry Pi yet.
+
+See [`honeypot/blood/README.md`](honeypot/blood/README.md) to build and run it.
+
+---
+
 ## The core idea: one router, no fall-through
 
 A single classifier assigns each command to one dispatch level. There is no slow fall-through
