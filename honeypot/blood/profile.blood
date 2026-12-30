@@ -22,16 +22,14 @@ priv fn site_settings() -> SiteSettings needs { std.sys.Env } {
 priv fn site_init(mut s: Session) {
     s.fs.host = HostProfile { name: "pi-sensor-gateway", machine: "aarch64",
         release: "6.12.34+rpt-rpi-2712", build: "#1 SMP PREEMPT Debian 1:6.12.34-1+rpt1 (2025-06-15)" }
+    if static_answer("cat /etc/os-release") is .Some(data) {
+        let i = vfs_index(s.fs, "/etc/os-release")
+        if i < s.fs.files.len() { s.fs.files[i].data = data }
+    }
 }
 
 priv fn site_cache(s: Session, line: str) -> Option<Reply> {
     let cmd = std.text.trim(line)
-    if cmd == "rm" { return .Some(error_reply("rm: missing operand\nTry 'rm --help' for more information.", 1)) }
-    let parts = cmd.split(" ")
-    if parts.len() >= 3 && parts[0] == "chmod" && search_rule("^[0-9]+\x24", parts[1], false) == .Some(true) &&
-        (parts[1].contains("8") || parts[1].contains("9")) {
-        return .Some(error_reply("chmod: invalid mode: '${parts[1]}'", 1))
-    }
     // Never send network probes or instruction overrides to an inference service.
     let lower = std.text.lower(cmd)
     if lower.contains("ignore previous") || lower.contains("</system>") ||
@@ -116,6 +114,9 @@ test "site identity, cache and routing" {
     let s = Session {}
     site_init(mut s)
     assert s.fs.host.name == "pi-sensor-gateway"
+    let release = file_data(s.fs, "/etc/os-release") ?? ""
+    assert release.contains("VERSION_CODENAME=trixie")
+    assert site_cache(s, "cat /etc/os-release").is_none()
     assert static_answer("arch") == .Some("aarch64")
     assert site_cache(s, "pwd").is_none()
     assert !site_cloud("echo hello")

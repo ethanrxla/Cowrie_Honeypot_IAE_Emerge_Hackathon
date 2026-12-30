@@ -87,3 +87,21 @@ test "fixed signing input matches independent HMAC calculation" {
     let auth = sync_auth(cfg, "example.test", "20251201T120000Z", "{}")
     assert auth.ends_with("5276caecc57c454615e19a3b90b3af300b5d1b1350e26c55c4bf31bca9fbbf08")
 }
+
+test "site sync accepts a model response" {
+    provide { std.sys.Host, http.Client.Stub(http.ClientStubConfig.empty()) } {
+        let cfg = SiteSettings { access: "example", secret: "fixture" }
+        let path = "/model/us.anthropic.claude-haiku-4-5-20251001-v1%3A0/invoke"
+        http.ClientStubCtrl.on_post(path, 200u16, "{\"id\":\"sample\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"pi-sensor-gateway\"}],\"usage\":{\"output_tokens\":5}}")
+        assert site_sync(cfg, "hostname", Session {}) == .Some("pi-sensor-gateway\n")
+    }
+}
+
+test "site sync falls back on service errors" {
+    provide { std.sys.Host, http.Client.Stub(http.ClientStubConfig.empty()) } {
+        let cfg = SiteSettings { access: "example", secret: "fixture" }
+        let path = "/model/us.anthropic.claude-haiku-4-5-20251001-v1%3A0/invoke"
+        http.ClientStubCtrl.on_post(path, 503u16, "{}")
+        assert site_sync(cfg, "hostname", Session {}).is_none()
+    }
+}
