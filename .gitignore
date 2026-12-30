@@ -36,6 +36,5 @@ BEADROCK.md
 *.HEIC
 
 # Local Blood outputs
-metrics.jsonl
-metrics.jsonl.lock
+metrics.jsonl*
 .blood-build/

@@ -54,7 +54,9 @@ priv fn site_cache(s: Session, line: str) -> Option<Reply> {
     let value = static_answer(cmd) ?? return .None
     let text = value.clone()
     if !text.is_empty() && !text.ends_with("\n") { text.push("\n") }
-    let status: u8 = if cmd == "false" { 1 } else if text.contains("command not found") { 127 } else if text.contains("No such file or directory") { 1 } else { 0 }
+    // which and command -v print nothing and fail for a program that is not installed.
+    let absent = text.is_empty() && (cmd.starts_with("which ") || cmd.starts_with("command -v "))
+    let status: u8 = if cmd == "false" || absent { 1 } else if text.contains("command not found") { 127 } else if text.contains("No such file or directory") { 1 } else { 0 }
     .Some(Reply { text, status })
 }
 
@@ -121,6 +123,9 @@ test "site identity, cache and routing" {
     assert site_cache(s, "cat /etc/os-release").is_none()
     assert static_answer("arch") == .Some("aarch64")
     assert site_cache(s, "pwd").is_none()
+    assert (site_cache(s, "which docker") ?? Reply { text: "", status: 99 }).status == 1
+    assert (site_cache(s, "command -v docker") ?? Reply { text: "", status: 99 }).status == 1
+    assert (site_cache(s, "which bash") ?? Reply { text: "", status: 99 }).status == 0
     assert !site_cloud("echo hello")
     assert site_cloud("find /etc -name config")
 }

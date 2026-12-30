@@ -32,11 +32,12 @@ priv struct Snapshot { stats: Stats = Stats {}, recent: Vec<Sample> = [] }
 priv fn summarize(data: str) -> Snapshot {
     let result = Snapshot {}
     let stats = Stats {}
-    let sessions: Vec<str> = []
+    // Session names come from the honeypot itself, never from a visitor.
+    let sessions: Set<str> = Set.new()
     let sums = Averages {}
     for line in data.lines() {
         let .Ok(row) = try std.json.decode<Sample>(line) else { continue }
-        if !sessions.contains(row.session) { sessions.push(row.session.clone()) }
+        let _ = sessions.insert(row.session.clone())
         stats.total += 1
         match row.tier {
             "tier1_local" => { stats.tier1_local += 1; sums.tier1_local += row.latency_ms.to_f64() }
