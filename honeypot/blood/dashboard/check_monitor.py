@@ -19,7 +19,8 @@ with tempfile.TemporaryDirectory() as folder:
             assert url.startswith("http://127.0.0.1:")
             http = build_opener(ProxyHandler({}))
             with http.open(url, timeout=4) as response:
-                assert b"Command monitor" in response.read()
+                page = response.read()
+                assert b"Command monitor" in page and b"<th>Session</th>" in page
             stats = json.load(http.open(url + "api/stats", timeout=4))
             assert stats["total"] == 18 and stats["session_count"] == 1, stats
             assert stats["avg_latency_ms"]["tier1_local"] == 2
