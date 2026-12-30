@@ -1,7 +1,7 @@
 param([Parameter(Mandatory)][string]$Engine, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = "Stop"
 $dest = New-Item -ItemType Directory -Path "$Out/engine"
-git -C $Engine archive -o "$($dest.FullName)/engine.tar" (Get-Content "$PSScriptRoot/engine.rev") blood
+git -C $Engine archive -o "$($dest.FullName)/engine.tar" (Get-Content "$PSScriptRoot/engine.rev") blood src/cowrie
 if ($LASTEXITCODE) { throw "Engine revision unavailable" }
 # Git Bash puts its own tar first, and that one cannot read C:/ paths.
 & "$env:SystemRoot/System32/tar.exe" -xf "$dest/engine.tar" -C $dest.FullName

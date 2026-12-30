@@ -7,7 +7,12 @@ The builds check the generated Pi kernel before compiling because the engine app
     sh stage.sh /path/to/blood_cowrie /path/to/output
     ./stage.ps1 -Engine D:/path/to/blood_cowrie -Out D:/path/to/output
 
-From output/engine/blood run blood test and blood build -o /path/to/output/sensor (sensor.exe on Windows). Build the temporary bridge with cargo build --locked --release --manifest-path transport-rs/Cargo.toml. Pass the sensor executable and output/site.toml as the two arguments to cowrie-bridge. Listeners are disabled initially. Configure a test user database and host key before enabling SSH. Use an isolated loopback profile with port 0 for tests.
+From output/engine/blood run blood test, then build the sensor with the full filesystem and the bait files:
+
+    python honeyfs.py /path/to/output/honeyfs
+    python tools/build.py --entry cowrie.main --honeyfs /path/to/output/honeyfs -o /path/to/output/sensor
+
+honeyfs.py takes the files from ../bait.sh and adds the honeyfs folder here. All keys and passwords in them are fake. Run the first command from this directory and the second from output/engine/blood. Build the temporary bridge with cargo build --locked --release --manifest-path transport-rs/Cargo.toml. Pass the sensor executable and output/site.toml as the two arguments to cowrie-bridge. Listeners are disabled initially. Configure a test user database and host key before enabling SSH. Use an isolated loopback profile with port 0 for tests.
 
 The site profile replaces the default profile module only in staging. It uses the static table, session shell, loopback Ollama, an opt-in Bedrock path and a fallback. Cache keys with sensitive content have synthetic responses. Identity and shell variables follow the active session. The original Python sources remain for comparison.
 
