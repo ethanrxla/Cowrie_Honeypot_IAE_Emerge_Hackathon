@@ -16,6 +16,8 @@ honeyfs.py takes the files from ../bait.sh and adds the honeyfs folder here. All
 
 The site profile replaces the default profile module only in staging. It uses the static table, session shell, loopback Ollama, an opt-in Bedrock path and a fallback. Cache keys with sensitive content have synthetic responses. Identity and shell variables follow the active session. The original Python sources remain for comparison.
 
+Ollama answers only for programs this Pi would have, such as systemctl or ss. Anything else is reported as not found. The prompt in profile.blood carries facts and sample output, because the model invents hosts and disks without them. Pull the model first with ollama pull qwen2.5-coder:3b. If Ollama is down, the visitor sees an ordinary out-of-memory error.
+
 Cloud requests require SVCD_ENABLE_CLOUD=1, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. AWS_SESSION_TOKEN is optional. The supported AWS_REGION values are us-east-1 (default), us-east-2 and us-west-2. Only enable cloud if sending selected command text, simulated user, host and directory to Bedrock is acceptable. Live service behavior has not been verified.
 
 SVCD_METRICS selects a private JSONL file (default metrics.jsonl). Each row has ts, session, cmd, tier, latency_ms plus level, timestamp and status. The legacy dashboard groups local runtime and edge inference together. Do not commit metrics or expose this file publicly.

@@ -21,7 +21,7 @@ priv fn site_settings() -> SiteSettings needs { std.sys.Env } {
 
 priv fn site_init(mut s: Session) {
     s.fs.host = HostProfile { name: "pi-sensor-gateway", machine: "aarch64",
-        release: "6.12.34+rpt-rpi-2712", build: "#1 SMP PREEMPT Debian 1:6.12.34-1+rpt1 (2025-06-15)" }
+        release: "6.12.34+rpt-rpi-2712", build: "#1 SMP PREEMPT Debian 1:6.12.34-1+rpt1 (2025-06-15)", uptime: 1003865 }
     if static_answer("cat /etc/os-release") is .Some(data) {
         let i = vfs_index(s.fs, "/etc/os-release")
         if i < s.fs.files.len() { s.fs.files[i].data = data }
@@ -51,7 +51,7 @@ priv fn site_cache(s: Session, line: str) -> Option<Reply> {
         let path = portion(cmd, 4, cmd.len())
         if vfs_index(s.fs, path) < s.fs.files.len() { return .None }
         // The table came from a clean Pi. Added files win over its missing answers.
-        if path == "/etc/hosts" { return .None }
+        if path == "/etc/hosts" || s.fs.removed.contains(path) { return .None }
         if (static_answer(cmd) ?? "").contains("No such file") && file_data(s.fs, path).is_some() { return .None }
     }
     let value = static_answer(cmd) ?? return .None
@@ -131,4 +131,38 @@ test "site identity, cache and routing" {
     assert (site_cache(s, "which bash") ?? Reply { text: "", status: 99 }).status == 0
     assert !site_cloud("echo hello")
     assert site_cloud("find /etc -name config")
+}
+
+// Programs a Debian 13 Pi has that the seed image lacks.
+priv fn site_program(name: str) -> bool {
+    let names: Vec<str> = ["sudo", "systemctl", "journalctl", "systemd-analyze", "loginctl", "timedatectl", "hostnamectl", "ss", "ip", "python3", "pip3", "dpkg", "dpkg-query",
+     "apt-cache", "apt-mark", "sysctl", "lsmod", "modinfo", "lsblk", "blkid", "lsusb", "lsof", "vcgencmd", "pinctrl", "raspi-config", "rpi-eeprom-update",
+     "mysql", "mariadb", "mysqladmin", "apache2ctl", "a2query", "php", "rfkill", "nmcli", "iw", "udevadm", "findmnt", "swapon", "stat", "getent",
+     "numfmt", "nft", "rsync", "dmesg", "gpioinfo", "i2cdetect", "smartctl", "resolvectl", "zramctl", "lsns", "lslogins", "lsipc", "prlimit"]
+    names.contains(name)
+}
+
+priv fn site_model(name: str) -> bool { name == "dmesg" }
+
+// Facts and sample output keep a small model consistent with the files on this Pi.
+priv fn site_prompt(s: Session) -> Option<str> {
+    let up = s.fs.host.uptime + s.fs.host.elapsed
+    let started = std.time.utc(std.time.Timestamp { ns: s.now_ns - up.to_i64() * 1000000000 })
+    let since = std.time.format_civil(started, "%a %Y-%m-%d %H:%M:%S")
+    let days = up / 86400
+    let weeks = days / 7
+    let rest = days % 7
+    let ago = if days == 0 { "${up / 3600}h ${up / 60 % 60}min" }
+        else if weeks == 0 { if days == 1 { "1 day ${up / 3600 % 24}h" } else { "$days days" } }
+        else { "$weeks ${if weeks == 1 { "week" } else { "weeks" }}${if rest == 0 { "" } else if rest == 1 { " 1 day" } else { " $rest days" }}" }
+    let boot = "$since UTC; $ago ago"
+    let now = std.time.format_civil(std.time.utc(std.time.Timestamp { ns: s.now_ns }), "%Y-%m-%d %H:%M:%S")
+    let text = "You are the terminal of pi-sensor-gateway, a Raspberry Pi 5 Model B (4 GB) running Debian GNU/Linux 13 (trixie) on aarch64. Print exactly what the command prints and nothing else: no explanations, no Markdown, no prompt line. If a command prints nothing, print nothing.\nFacts: kernel 6.12.34+rpt-rpi-2712. Disk /dev/mmcblk0 (SD card, 29.7G): mmcblk0p1 is vfat on /boot/firmware (512M), mmcblk0p2 is ext4 on / (29.2G). Network eth0 10.1.10.20/24, MAC 2c:cf:67:1a:40:9e, gateway 10.1.10.1, DNS 10.1.10.1. No Wi-Fi, no Docker, no GPU tools. Users root and pi. Services: ssh, cron, apache2, mariadb, systemd-timesyncd, avahi-daemon. Listening: sshd 22, apache2 80, mariadbd 127.0.0.1:3306. Packages have arm64 builds from Debian 13.\n"
+    if !s.context.is_empty() {
+        text.push("Earlier in this session:\n")
+        for line in s.context { text.push(line); text.push("\n") }
+    }
+    text.push("\nCommand: lsblk\nOutput:\nNAME        MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS\nmmcblk0     179:0    0 29.7G  0 disk \n├─mmcblk0p1 179:1    0  512M  0 part /boot/firmware\n└─mmcblk0p2 179:2    0 29.2G  0 part /\n\nCommand: systemctl status cron --no-pager\nOutput:\n● cron.service - Regular background program processing daemon\n     Loaded: loaded (/usr/lib/systemd/system/cron.service; enabled; preset: enabled)\n     Active: active (running) since $boot\n Invocation: 5b1d0c5e8f7a4c0f9d3e2a6b7c8d9e0f\n       Docs: man:cron(8)\n   Main PID: 892 (cron)\n      Tasks: 1 (limit: 3923)\n        CPU: 1.204s\n     CGroup: /system.slice/cron.service\n             └─892 /usr/sbin/cron -f\n\nCommand: ss -tln\nOutput:\nState  Recv-Q Send-Q Local Address:Port  Peer Address:Port\nLISTEN 0      128          0.0.0.0:22         0.0.0.0:*   \nLISTEN 0      80         127.0.0.1:3306       0.0.0.0:*   \nLISTEN 0      511                *:80               *:*   \n\nCommand: python3 -c 'import os; print(os.getuid())'\nOutput:\n0\n\nCommand: dpkg -l bash | tail -1\nOutput:\nii  bash           5.2.37-2+b5  arm64        GNU Bourne Again SHell\n\nCommand: vcgencmd measure_volts\nOutput:\nvolt=0.8768V\n\nCommand: sync\nOutput:\n\nCommand: systemctl restart apache2\nOutput:\n\nCommand: dmesg | head -2\nOutput:\n[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x414fd0b1]\n[    0.000000] Linux version 6.12.34+rpt-rpi-2712 (serge@raspberrypi.com) (aarch64-linux-gnu-gcc-14 (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT Debian 1:6.12.34-1+rpt1 (2025-06-15)\n\nCommand: sysctl -a | tail -1\nOutput:\nvm.zone_reclaim_mode = 0\n\n")
+    text.push("Now: $now UTC. User ${s.user.name}, directory ${s.fs.cwd}.\n")
+    .Some(text)
 }
