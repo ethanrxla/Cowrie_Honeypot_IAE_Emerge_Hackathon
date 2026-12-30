@@ -2,6 +2,9 @@ param([Parameter(Mandatory)][string]$Engine, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot/stage.ps1" -Engine $Engine -Out $Out
 $dir = (Resolve-Path $Out).Path
+if ((Get-Content "$dir/site.toml") -notcontains 'kernel_version = "6.12.34+rpt-rpi-2712"') {
+    throw "Unexpected staged Pi kernel"
+}
 Push-Location "$dir/engine/blood"
 try {
     foreach ($step in "check","lint","test") {

@@ -1,6 +1,8 @@
 # Blood site build
 
-Use Blood 0.0.26, a Rust toolchain and a checkout of ethanrxla/blood_cowrie containing the revision in engine.rev (branch blood/integrate). Stage into a fresh output directory. Both scripts read the committed engine and keep the checkout unchanged.
+Use Blood 0.0.26, a Rust toolchain and a checkout of ethanrxla/blood_cowrie containing the revision in engine.rev (branch main, merge 75367d7b). Stage into a fresh output directory. Both scripts read the committed engine and keep the checkout unchanged.
+
+The merge references storage helpers that its Git archive omits because the engine ignores log/ directories. This overlay includes storage.blood from the matching Hermes WSL validation tree (blood/src/log/storage.blood). Both stage scripts copy it into the cowrie namespace alongside the Pi profile. Remove the overlay when updating to a pin that tracks that module. The builds check the generated Pi kernel before compiling because the engine applies site.toml after profile initialization.
 
     sh stage.sh /path/to/blood_cowrie /path/to/output
     ./stage.ps1 -Engine D:/path/to/blood_cowrie -Out D:/path/to/output

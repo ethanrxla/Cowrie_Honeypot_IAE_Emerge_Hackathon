@@ -114,6 +114,8 @@ test "site identity, cache and routing" {
     let s = Session {}
     site_init(mut s)
     assert s.fs.host.name == "pi-sensor-gateway"
+    assert s.fs.host.machine == "aarch64"
+    assert s.fs.host.release == "6.12.34+rpt-rpi-2712"
     let release = file_data(s.fs, "/etc/os-release") ?? ""
     assert release.contains("VERSION_CODENAME=trixie")
     assert site_cache(s, "cat /etc/os-release").is_none()
