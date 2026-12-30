@@ -15,5 +15,7 @@ export CARGO_TARGET_DIR="$out/target"
 )
 (
     cd "$here/dashboard"
-    BLOOD_DB="$out/dashboard-db" blood build -o "$out/monitor"
+    dashboard_db="$out/dashboard-db"
+    if [ -n "${BLOOD_DB:-}" ]; then dashboard_db="${BLOOD_DB%/}-dashboard"; fi
+    BLOOD_DB="$dashboard_db" blood build -o "$out/monitor"
 )

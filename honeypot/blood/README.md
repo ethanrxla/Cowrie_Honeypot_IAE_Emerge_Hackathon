@@ -19,6 +19,8 @@ SVCD_METRICS selects a private JSONL file (default metrics.jsonl). Each row has 
 
 For an end-to-end native build, use build.sh or build.ps1 instead of stage.sh or stage.ps1, with the same two parameters. The output directory must be new. Install the Blood compiler and Rust toolchain separately. Each run command starts one foreground process. No scheduled tasks or services are installed.
 
+The dashboard uses a separate Blood database. For WSL builds with output on a Windows drive, set BLOOD_DB to a new path in a private Linux directory, for example `export BLOOD_DB="$(mktemp -d)/db"`. The shell script uses a sibling database with the suffix `-dashboard`. Blood may reject a database on a Windows mount that reports group or world write access.
+
     sh run.sh /path/to/output dashboard
     ./run.ps1 -Out D:/path/to/output -Mode dashboard
 
