@@ -22,6 +22,7 @@ Fixtures are session-scoped so one connection is reused across all tests.
 """
 from __future__ import annotations
 import os
+import socket
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -118,6 +119,8 @@ class SSHRunner:
             timeout=10, allow_agent=False, look_for_keys=False,
             banner_timeout=10,
         )
+        # OpenSSH sets this too. Without it paramiko waits 40 ms for delayed ACKs on Linux.
+        self.client.get_transport().sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 
     def run(self, cmd: str, timeout: float = 10.0) -> ProbeResult:
         t0 = time.perf_counter()
@@ -154,7 +157,8 @@ def honeypot(honeypot_target, request):
 @pytest.fixture(scope="session")
 def clean_pi(clean_pi_target):
     if clean_pi_target is None:
-        return None   # allow tests to proceed; assertions skip gracefully
+        yield None  # No live oracle. Use cached results when available.
+        return
     r = SSHRunner(clean_pi_target)
     yield r
     r.close()

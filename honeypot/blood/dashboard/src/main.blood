@@ -1,0 +1,92 @@
+namespace monitor
+
+@derive(std.Json)
+priv struct Sample  {
+    session: str
+    tier: str
+    level: str
+    cmd: str
+    latency_ms: u64
+    ts: i64
+    timestamp: str
+    status: u8
+}
+
+
+@derive(std.Json)
+priv struct Averages { tier1_local: f64 = 0.0, tier2_local: f64 = 0.0, tier3_cloud: f64 = 0.0 }
+@derive(std.Json)
+priv struct Stats {
+    total: u64 = 0
+    tier1_local: u64 = 0
+    tier2_local: u64 = 0
+    tier3_cloud: u64 = 0
+    errors: u64 = 0
+    session_count: u64 = 0
+    edge_ratio: f64 = 100.0
+    avg_latency_ms: Averages = Averages {}
+}
+
+priv struct Snapshot { stats: Stats = Stats {}, recent: Vec<Sample> = [] }
+
+priv fn summarize(data: str) -> Snapshot {
+    let result = Snapshot {}
+    let stats = Stats {}
+    // Session names come from the honeypot itself, never from a visitor.
+    let sessions: Set<str> = Set.new()
+    let sums = Averages {}
+    for line in data.lines() {
+        let .Ok(row) = try std.json.decode<Sample>(line) else { continue }
+        let _ = sessions.insert(row.session.clone())
+        stats.total += 1
+        match row.tier {
+            "tier1_local" => { stats.tier1_local += 1; sums.tier1_local += row.latency_ms.to_f64() }
+            "tier2_local" => { stats.tier2_local += 1; sums.tier2_local += row.latency_ms.to_f64() }
+            "tier3_cloud" => { stats.tier3_cloud += 1; sums.tier3_cloud += row.latency_ms.to_f64() }
+            _ => stats.errors += 1,
+        }
+        if result.recent.len() == 15 { result.recent = result.recent.slice(1, 15) }
+        result.recent.push(row)
+    }
+    stats.session_count = sessions.len()
+    if stats.total > 0 { stats.edge_ratio = 100.0 * (stats.total - stats.tier3_cloud).to_f64() / stats.total.to_f64() }
+    if stats.tier1_local > 0 { sums.tier1_local /= stats.tier1_local.to_f64() }
+    if stats.tier2_local > 0 { sums.tier2_local /= stats.tier2_local.to_f64() }
+    if stats.tier3_cloud > 0 { sums.tier3_cloud /= stats.tier3_cloud.to_f64() }
+    stats.avg_latency_ms = sums
+    result.stats = stats
+    result
+}
+
+priv layer Dashboard(path: str): http.App needs { std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 0)?
+        b.add(.Get, "/api/stats", 1)?
+        b.add(.Get, "/api/recent", 2)?
+    }
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        if req.route_id == 0 { return http.Response.ok("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>Sensor activity</title>\n<style>body{background:#10191d;color:#eaf3ef;font:16px system-ui;margin:5vw auto;width:min(92%,1100px)}h1{font-size:clamp(30px,5vw,56px);letter-spacing:-.05em;margin:.3em 0}small,th{color:#91bab2;text-align:left;font:13px monospace}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1em;margin:32px 0}article{border-top:2px solid #63dcc1;padding:14px 0}b{display:block;font-size:30px}table{width:100%;border-collapse:collapse}td,th{padding:12px 6px;border-bottom:1px solid #284046}td{font:14px monospace;overflow-wrap:anywhere}td:nth-child(3){width:42%}#state{color:#8bdfc4}.t1{color:#63dcc1}.t2{color:#ffc857}.t3{color:#ff7070}.t0{color:#a9b8b5}article small{display:block}main{overflow:auto}</style>\n<small>PI-SENSOR-GATEWAY / ACTIVITY</small><h1>Command monitor</h1><div id=state role=status>Reading metrics…</div><section></section>\n<main><table><thead><tr><th>Time</th><th>Session</th><th>Command</th><th>Level</th><th>Latency</th><th>Status</th></tr></thead><tbody></tbody></table></main>\n<script>\nconst get=async path=>{const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw Error();return r.json()};\nasync function refresh(){try{\nconst [s,recent]=await Promise.all([get('/api/stats'),get('/api/recent')]);\nconst cards=document.querySelector('section');cards.replaceChildren();\nfor(const [label,value,tier='',avg] of [['Commands',s.total],['Sessions',s.session_count],['Handled locally',s.edge_ratio.toFixed(1)+'%'],['Tier 1: cache',s.tier1_local,'t1',s.avg_latency_ms.tier1_local],['Tier 2: runtime and local AI',s.tier2_local,'t2',s.avg_latency_ms.tier2_local],['Tier 3: cloud AI',s.tier3_cloud,'t3',s.avg_latency_ms.tier3_cloud],['Fallback',s.errors,'t0']]){\nconst card=document.createElement('article');card.textContent=label;const n=document.createElement('b');n.textContent=value;n.className=tier;card.append(n);if(avg!==undefined){const a=document.createElement('small');a.textContent='avg '+avg.toFixed(1)+' ms';card.append(a)}cards.append(card)}\nconst table=document.querySelector('tbody');table.replaceChildren();\nfor(const r of recent.reverse()){const row=table.insertRow();for(const v of [new Date(r.ts*1000).toLocaleTimeString(),r.session.slice(0,8),r.cmd,r.level,r.latency_ms+' ms',r.status])row.insertCell().textContent=v;row.cells[3].className={tier1_local:'t1',tier2_local:'t2',tier3_cloud:'t3'}[r.tier]||'t0'}\ndocument.querySelector('#state').textContent='Updated '+new Date().toLocaleTimeString()\n}catch{document.querySelector('#state').textContent='Metrics unavailable'}finally{setTimeout(refresh,3000)}}refresh()\n</script></html>").with_content_type("text/html; charset=utf-8") }
+        let snapshot = summarize(std.sys.Fs.read_text(path) ?? "")
+        if req.route_id == 1 { return http.Response.json(200, snapshot.stats) }
+        http.Response.json(200, snapshot.recent)
+    }
+}
+
+pub fn main() fails { std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host } {
+        let path = std.sys.Env.var("SVCD_METRICS") ?? "metrics.jsonl"
+        provide { Dashboard(path) } {
+            // SVCD_PORT gives a fixed address to bookmark. The default is any free port.
+            let fd = http.listen(std.num.parse_u16(std.sys.Env.var("SVCD_PORT") ?? "0") ?? 0)?
+            defer std.sys.Net.close_quiet(move fd)
+            let port = std.sys.Net.local_port(fd)?
+            std.sys.Stdio.write_out("http://127.0.0.1:$port/\n")?
+            http.serve_on(fd, http.ServeOptions {}, { _ => .Continue })?
+        }
+    }
+}
+
+test "ignore incomplete metrics rows" {
+    assert summarize("{\n").stats.total == 0
+}
