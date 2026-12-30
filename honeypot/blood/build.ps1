@@ -12,7 +12,11 @@ try {
         & blood $step
         if ($LASTEXITCODE) { throw "Blood $step failed" }
     }
-    blood build -o "$dir/sensor.exe"
+    # Blood binds each database to one workspace, and this build stages its own.
+    $env:BLOOD_DB = $null
+    python "$PSScriptRoot/honeyfs.py" "$dir/honeyfs"
+    if ($LASTEXITCODE) { throw "Bait files failed" }
+    python tools/build.py --entry cowrie.main --honeyfs "$dir/honeyfs" -o "$dir/sensor.exe"
     if ($LASTEXITCODE) { throw "Sensor build failed" }
     cargo build --release --locked --manifest-path transport-rs/Cargo.toml --target-dir "$dir/target"
     if ($LASTEXITCODE) { throw "Bridge build failed" }

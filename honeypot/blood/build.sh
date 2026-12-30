@@ -10,7 +10,9 @@ export CARGO_TARGET_DIR="$out/target"
     blood check
     blood lint
     blood test
-    blood build -o "$out/sensor"
+    # Blood binds each database to one workspace, and this build stages its own.
+    python3 "$here/honeyfs.py" "$out/honeyfs"
+    (unset BLOOD_DB; python3 tools/build.py --entry cowrie.main --honeyfs "$out/honeyfs" -o "$out/sensor")
     cargo build --release --locked --manifest-path transport-rs/Cargo.toml
 )
 (

@@ -50,6 +50,9 @@ priv fn site_cache(s: Session, line: str) -> Option<Reply> {
     if cmd.starts_with("cat /") {
         let path = portion(cmd, 4, cmd.len())
         if vfs_index(s.fs, path) < s.fs.files.len() { return .None }
+        // The table came from a clean Pi. Added files win over its missing answers.
+        if path == "/etc/hosts" { return .None }
+        if (static_answer(cmd) ?? "").contains("No such file") && file_data(s.fs, path).is_some() { return .None }
     }
     let value = static_answer(cmd) ?? return .None
     let text = value.clone()

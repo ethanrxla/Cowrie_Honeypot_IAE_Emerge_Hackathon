@@ -5,7 +5,7 @@ engine=$1
 out=$2
 mkdir -p "$out"
 mkdir "$out/engine"
-git -C "$engine" archive -o "$(cd "$out" && pwd)/engine.tar" "$(tr -d '\r' < "$here/engine.rev")" blood
+git -C "$engine" archive -o "$(cd "$out" && pwd)/engine.tar" "$(tr -d '\r' < "$here/engine.rev")" blood src/cowrie
 tar -xf "$out/engine.tar" -C "$out/engine"
 cp "$here"/*.blood "$out/engine/blood/src/"
 cp "$out/engine/blood/cowrie.toml" "$out/site.toml"
